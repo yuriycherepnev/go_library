@@ -22,26 +22,30 @@ func main() {
 		cfg.PostgresDB.DBName)
 
 	if err != nil {
-		log.Error.Println("postgres composite failed")
+		log.Error.Printf("postgres composite failed: %v", err)
+		return
 	}
 
 	router := httprouter.New()
 
 	authorComposite, err := composite.NewAuthorComposite(postgresComposite)
 	if err != nil {
-		log.Error.Println("author composite failed")
+		log.Error.Printf("author composite failed: %v", err)
+		return
 	}
 	authorComposite.Handler.Register(router)
 
 	bookComposite, err := composite.NewBookComposite(postgresComposite)
 	if err != nil {
-		log.Error.Println("author composite failed")
+		log.Error.Printf("book composite failed: %v", err)
+		return
 	}
 	bookComposite.Handler.Register(router)
 
 	readerComposite, err := composite.NewReaderComposite(postgresComposite)
 	if err != nil {
-		log.Error.Println("reader composite failed")
+		log.Error.Printf("reader composite failed: %v", err)
+		return
 	}
 	readerComposite.Handler.Register(router)
 

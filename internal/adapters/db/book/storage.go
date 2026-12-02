@@ -4,7 +4,6 @@ package book
 
 import (
 	"database/sql"
-	"errors"
 	"go-library/internal/domain/author"
 	"go-library/internal/domain/book"
 	"go-library/internal/domain/reader"
@@ -15,157 +14,160 @@ type bookStorage struct {
 }
 
 func NewStorage(db *sql.DB) book.Repository {
-	return &bookStorage{
-		db: db,
-	}
+	return &bookStorage{db: db}
 }
 
-func (bs *bookStorage) GetOne(id int) (*book.Book, error) {
-	query := `
-        SELECT b.id, b.title, b.id_author, b.id_reader,
-               a.id, a.name,
-               r.id, r.name
-        FROM book b
-        LEFT JOIN author a ON b.id_author = a.id
-        LEFT JOIN reader r ON b.id_reader = r.id
-        WHERE b.id = $1
-    `
-	var b book.Book
-	var aID, _ sql.NullInt64
-	var aNameStr sql.NullString
-	var rID, _ sql.NullInt64
-	var rNameStr sql.NullString
+const selectBooks = `
+	SELECT b.id, b.title, b.reader_id,
+	       a.id, a.name,
+	       r.name
+	FROM book b
+	LEFT JOIN book_author ba ON ba.book_id = b.id
+	LEFT JOIN author a ON a.id = ba.author_id
+	LEFT JOIN reader r ON r.id = b.reader_id
+`
 
-	err := bs.db.QueryRow(query, id).Scan(
-		&b.Id, &b.Title, &b.IdAuthor, &b.IdReader,
-		&aID, &aNameStr,
-		&rID, &rNameStr,
-	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+func (bs *bookStorage) GetOne(id int) (*book.Book, error) {
+	books, err := bs.getBooks(selectBooks+" WHERE b.id = $1 ORDER BY a.id", id)
 	if err != nil {
 		return nil, err
 	}
-	if aID.Valid {
-		b.Author = &author.Author{Id: int(aID.Int64), Name: aNameStr.String}
+	if len(books) == 0 {
+		return nil, nil
 	}
-	if rID.Valid {
-		b.Reader = &reader.Reader{Id: int(rID.Int64), Name: rNameStr.String}
-	}
-	return &b, nil
+	return &books[0], nil
 }
 
 func (bs *bookStorage) GetAll() ([]book.Book, error) {
-	query := `
-        SELECT b.id, b.title, b.id_author, b.id_reader,
-               a.id, a.name,
-               r.id, r.name
-        FROM book b
-        LEFT JOIN author a ON b.id_author = a.id
-        LEFT JOIN reader r ON b.id_reader = r.id
-        ORDER BY b.id
-    `
-	rows, err := bs.db.Query(query)
+	return bs.getBooks(selectBooks + " ORDER BY b.id, a.id")
+}
+
+func (bs *bookStorage) getBooks(query string, args ...any) ([]book.Book, error) {
+	rows, err := bs.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var books []book.Book
+	books := make([]book.Book, 0)
+	bookIndexes := make(map[int]int)
 	for rows.Next() {
-		var b book.Book
-		var aID, _ sql.NullInt64
-		var aNameStr sql.NullString
-		var rID, _ sql.NullInt64
-		var rNameStr sql.NullString
-
-		err = rows.Scan(
-			&b.Id, &b.Title, &b.IdAuthor, &b.IdReader,
-			&aID, &aNameStr,
-			&rID, &rNameStr,
-		)
-		if err != nil {
+		var id int
+		var title string
+		var readerID, authorID sql.NullInt64
+		var authorName, readerName sql.NullString
+		if err := rows.Scan(&id, &title, &readerID, &authorID, &authorName, &readerName); err != nil {
 			return nil, err
 		}
 
-		if aID.Valid {
-			b.Author = &author.Author{Id: int(aID.Int64), Name: aNameStr.String}
+		index, exists := bookIndexes[id]
+		if !exists {
+			b := book.Book{Id: id, Title: &title}
+			if readerID.Valid {
+				id := int(readerID.Int64)
+				b.IdReader = &id
+				b.Reader = &reader.Reader{Id: id, Name: readerName.String}
+			}
+			books = append(books, b)
+			index = len(books) - 1
+			bookIndexes[id] = index
 		}
 
-		if rID.Valid {
-			b.Reader = &reader.Reader{Id: int(rID.Int64), Name: rNameStr.String}
+		if authorID.Valid {
+			a := author.Author{Id: int(authorID.Int64), Name: authorName.String}
+			books[index].Authors = append(books[index].Authors, a)
+			if books[index].Author == nil {
+				books[index].Author = &a
+				id := a.Id
+				books[index].IdAuthor = &id
+			}
 		}
-
-		books = append(books, b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return books, nil
 }
 
 func (bs *bookStorage) Create(title string, idAuthor int) (*book.Book, error) {
-	query := `
-		INSERT INTO book (title, id_author)
-		VALUES ($1, $2) RETURNING id
-	`
+	tx, err := bs.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 
 	var id int
-	if err := bs.db.QueryRow(query, title, idAuthor).Scan(&id); err != nil {
+	if err := tx.QueryRow("INSERT INTO book (title) VALUES ($1) RETURNING id", title).Scan(&id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec("INSERT INTO book_author (book_id, author_id) VALUES ($1, $2)", id, idAuthor); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return bs.GetOne(id)
 }
 
 func (bs *bookStorage) Update(id int, title string, idAuthor *int) error {
-	var err error
-
-	if idAuthor == nil {
-		query := `
-			UPDATE book
-			SET title = $1
-			WHERE id = $2
-		`
-		_, err = bs.db.Exec(query, title, id)
-	} else {
-		query := `
-			UPDATE book
-			SET title = $1, id_author = $2
-			WHERE id = $3
-		`
-		_, err = bs.db.Exec(query, title, *idAuthor, id)
-	}
-
+	tx, err := bs.db.Begin()
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback()
 
-	return nil
+	result, err := tx.Exec("UPDATE book SET title = $1 WHERE id = $2", title, id)
+	if err != nil {
+		return err
+	}
+	if affected, err := result.RowsAffected(); err != nil {
+		return err
+	} else if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	if idAuthor != nil {
+		if _, err := tx.Exec("DELETE FROM book_author WHERE book_id = $1", id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO book_author (book_id, author_id) VALUES ($1, $2)", id, *idAuthor); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (bs *bookStorage) Delete(id int) error {
-	query := `
-		DELETE FROM book
-		WHERE id = $1
-	`
-
-	_, err := bs.db.Exec(query, id)
-
+	tx, err := bs.db.Begin()
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback()
 
-	return nil
+	if _, err := tx.Exec("DELETE FROM book_author WHERE book_id = $1", id); err != nil {
+		return err
+	}
+	result, err := tx.Exec("DELETE FROM book WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if affected, err := result.RowsAffected(); err != nil {
+		return err
+	} else if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return tx.Commit()
 }
 
 func (bs *bookStorage) Borrow(bookID int, readerID int) error {
-	result, err := bs.db.Exec(
-		"UPDATE book SET id_reader = $1 WHERE id = $2",
-		readerID,
-		bookID,
-	)
+	result, err := bs.db.Exec("UPDATE book SET reader_id = $1 WHERE id = $2", readerID, bookID)
 	if err != nil {
 		return err
 	}
-	rows, _ := result.RowsAffected()
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
 	if rows == 0 {
 		return sql.ErrNoRows
 	}
@@ -173,14 +175,14 @@ func (bs *bookStorage) Borrow(bookID int, readerID int) error {
 }
 
 func (bs *bookStorage) Return(bookID int) error {
-	result, err := bs.db.Exec(
-		"UPDATE book SET id_reader = NULL WHERE id = $1",
-		bookID,
-	)
+	result, err := bs.db.Exec("UPDATE book SET reader_id = NULL WHERE id = $1", bookID)
 	if err != nil {
 		return err
 	}
-	rows, _ := result.RowsAffected()
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
 	if rows == 0 {
 		return sql.ErrNoRows
 	}

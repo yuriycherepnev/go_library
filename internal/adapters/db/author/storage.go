@@ -71,7 +71,9 @@ func (as *authorStorage) Update(id int, name string) error {
 
 func (as *authorStorage) Delete(id int) error {
 	var count int
-	as.db.QueryRow("SELECT COUNT(*) FROM book WHERE id_author = $1", id).Scan(&count)
+	if err := as.db.QueryRow("SELECT COUNT(*) FROM book_author WHERE author_id = $1", id).Scan(&count); err != nil {
+		return err
+	}
 	if count > 0 {
 		return domain.ErrAuthorHasBooks
 	}

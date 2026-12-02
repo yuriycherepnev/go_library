@@ -5,7 +5,6 @@ package reader
 import (
 	"database/sql"
 	"errors"
-	"go-library/internal/domain"
 	"go-library/internal/domain/reader"
 )
 
@@ -72,11 +71,6 @@ func (s *readerStorage) Update(id int, name string) error {
 }
 
 func (s *readerStorage) Delete(id int) error {
-	var count int
-	s.db.QueryRow("SELECT COUNT(*) FROM book WHERE id_reader = $1", id).Scan(&count)
-	if count > 0 {
-		return domain.ErrReaderHasBooks
-	}
 	result, err := s.db.Exec("DELETE FROM reader WHERE id = $1", id)
 	if err != nil {
 		return err
