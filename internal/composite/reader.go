@@ -15,7 +15,7 @@ type ReaderComposite struct {
 }
 
 func NewReaderComposite(composite *PostgresComposite) (*ReaderComposite, error) {
-	storage := adapter.NewStorage(composite.db)
+	storage := adapter.NewStorage(composite.gormDB)
 	service := useCase.NewService(storage)
 	apiHandler := readerHandler.NewHandler(service)
 

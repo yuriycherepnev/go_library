@@ -17,9 +17,9 @@ type BookComposite struct {
 }
 
 func NewBookComposite(composite *PostgresComposite) (*BookComposite, error) {
-	authorStorage := authorAdapter.NewStorage(composite.db)
-	bookStorage := bookAdapter.NewStorage(composite.db)
-	readerStorage := readerAdapter.NewStorage(composite.db)
+	authorStorage := authorAdapter.NewStorage(composite.gormDB)
+	bookStorage := bookAdapter.NewStorage(composite.gormDB)
+	readerStorage := readerAdapter.NewStorage(composite.gormDB)
 
 	service := bookUseCase.NewService(authorStorage, bookStorage, readerStorage)
 	apiHandler := bookHandler.NewHandler(service)

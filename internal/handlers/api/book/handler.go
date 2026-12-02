@@ -74,9 +74,15 @@ func (h *handler) CreateBook(w http.ResponseWriter, r *http.Request, _ httproute
 		return
 	}
 
-	if request.IdAuthor <= 0 {
-		handlers.WriteError(w, http.StatusBadRequest, "id_author is required")
+	if len(request.AuthorIDs) == 0 {
+		handlers.WriteError(w, http.StatusBadRequest, "author_ids must contain at least one author id")
 		return
+	}
+	for _, authorID := range request.AuthorIDs {
+		if authorID <= 0 {
+			handlers.WriteError(w, http.StatusBadRequest, "author_ids must contain positive ids")
+			return
+		}
 	}
 
 	b, err := h.bookService.Create(request)
@@ -108,6 +114,14 @@ func (h *handler) UpdateBook(w http.ResponseWriter, r *http.Request, params http
 	if request.Title == "" {
 		handlers.WriteError(w, http.StatusBadRequest, "title is required")
 		return
+	}
+	if request.AuthorIDs != nil {
+		for _, authorID := range *request.AuthorIDs {
+			if authorID <= 0 {
+				handlers.WriteError(w, http.StatusBadRequest, "author_ids must contain positive ids")
+				return
+			}
+		}
 	}
 
 	b, err := h.bookService.Update(request)

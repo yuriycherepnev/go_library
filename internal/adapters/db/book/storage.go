@@ -1,190 +1,171 @@
-// adapter - реализация репозитория
-
 package book
 
 import (
 	"database/sql"
+	"errors"
 	"go-library/internal/domain/author"
 	"go-library/internal/domain/book"
 	"go-library/internal/domain/reader"
+
+	"gorm.io/gorm"
 )
 
 type bookStorage struct {
-	db *sql.DB
+	db *gorm.DB
 }
 
-func NewStorage(db *sql.DB) book.Repository {
+type bookModel struct {
+	ID       int           `gorm:"column:id;primaryKey"`
+	Title    string        `gorm:"column:title"`
+	ReaderID *int          `gorm:"column:reader_id"`
+	Reader   *readerModel  `gorm:"foreignKey:ReaderID;references:ID"`
+	Authors  []authorModel `gorm:"many2many:book_author;foreignKey:ID;joinForeignKey:BookID;references:ID;joinReferences:AuthorID"`
+}
+
+func (bookModel) TableName() string { return "book" }
+
+type authorModel struct {
+	ID   int    `gorm:"column:id;primaryKey"`
+	Name string `gorm:"column:name"`
+}
+
+func (authorModel) TableName() string { return "author" }
+
+type readerModel struct {
+	ID   int    `gorm:"column:id;primaryKey"`
+	Name string `gorm:"column:name"`
+}
+
+func (readerModel) TableName() string { return "reader" }
+
+func NewStorage(db *gorm.DB) book.Repository {
 	return &bookStorage{db: db}
 }
 
-const selectBooks = `
-	SELECT b.id, b.title, b.reader_id,
-	       a.id, a.name,
-	       r.name
-	FROM book b
-	LEFT JOIN book_author ba ON ba.book_id = b.id
-	LEFT JOIN author a ON a.id = ba.author_id
-	LEFT JOIN reader r ON r.id = b.reader_id
-`
-
 func (bs *bookStorage) GetOne(id int) (*book.Book, error) {
-	books, err := bs.getBooks(selectBooks+" WHERE b.id = $1 ORDER BY a.id", id)
+	var model bookModel
+	err := bs.db.Preload("Authors").Preload("Reader").First(&model, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	if len(books) == 0 {
-		return nil, nil
-	}
-	return &books[0], nil
+	result := toDomain(model)
+	return &result, nil
 }
 
 func (bs *bookStorage) GetAll() ([]book.Book, error) {
-	return bs.getBooks(selectBooks + " ORDER BY b.id, a.id")
-}
-
-func (bs *bookStorage) getBooks(query string, args ...any) ([]book.Book, error) {
-	rows, err := bs.db.Query(query, args...)
-	if err != nil {
+	var models []bookModel
+	if err := bs.db.Preload("Authors").Preload("Reader").Order("book.id").Find(&models).Error; err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	books := make([]book.Book, 0)
-	bookIndexes := make(map[int]int)
-	for rows.Next() {
-		var id int
-		var title string
-		var readerID, authorID sql.NullInt64
-		var authorName, readerName sql.NullString
-		if err := rows.Scan(&id, &title, &readerID, &authorID, &authorName, &readerName); err != nil {
-			return nil, err
-		}
-
-		index, exists := bookIndexes[id]
-		if !exists {
-			b := book.Book{Id: id, Title: &title}
-			if readerID.Valid {
-				id := int(readerID.Int64)
-				b.IdReader = &id
-				b.Reader = &reader.Reader{Id: id, Name: readerName.String}
-			}
-			books = append(books, b)
-			index = len(books) - 1
-			bookIndexes[id] = index
-		}
-
-		if authorID.Valid {
-			a := author.Author{Id: int(authorID.Int64), Name: authorName.String}
-			books[index].Authors = append(books[index].Authors, a)
-			if books[index].Author == nil {
-				books[index].Author = &a
-				id := a.Id
-				books[index].IdAuthor = &id
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	books := make([]book.Book, 0, len(models))
+	for _, model := range models {
+		books = append(books, toDomain(model))
 	}
 	return books, nil
 }
 
-func (bs *bookStorage) Create(title string, idAuthor int) (*book.Book, error) {
-	tx, err := bs.db.Begin()
+func (bs *bookStorage) Create(title string, authorIDs []int) (*book.Book, error) {
+	model := bookModel{Title: title}
+	err := bs.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&model).Error; err != nil {
+			return err
+		}
+		if len(authorIDs) == 0 {
+			return nil
+		}
+		return tx.Model(&model).Association("Authors").Append(authorModels(authorIDs))
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-
-	var id int
-	if err := tx.QueryRow("INSERT INTO book (title) VALUES ($1) RETURNING id", title).Scan(&id); err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec("INSERT INTO book_author (book_id, author_id) VALUES ($1, $2)", id, idAuthor); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return bs.GetOne(id)
+	return bs.GetOne(model.ID)
 }
 
-func (bs *bookStorage) Update(id int, title string, idAuthor *int) error {
-	tx, err := bs.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	result, err := tx.Exec("UPDATE book SET title = $1 WHERE id = $2", title, id)
-	if err != nil {
-		return err
-	}
-	if affected, err := result.RowsAffected(); err != nil {
-		return err
-	} else if affected == 0 {
-		return sql.ErrNoRows
-	}
-
-	if idAuthor != nil {
-		if _, err := tx.Exec("DELETE FROM book_author WHERE book_id = $1", id); err != nil {
-			return err
+func (bs *bookStorage) Update(id int, title string, authorIDs *[]int) error {
+	return bs.db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&bookModel{}).Where("id = ?", id).Update("title", title)
+		if result.Error != nil {
+			return result.Error
 		}
-		if _, err := tx.Exec("INSERT INTO book_author (book_id, author_id) VALUES ($1, $2)", id, *idAuthor); err != nil {
-			return err
+		if result.RowsAffected == 0 {
+			return sql.ErrNoRows
 		}
-	}
-	return tx.Commit()
+		if authorIDs != nil {
+			model := bookModel{ID: id}
+			if err := tx.Model(&model).Association("Authors").Replace(authorModels(*authorIDs)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (bs *bookStorage) Delete(id int) error {
-	tx, err := bs.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec("DELETE FROM book_author WHERE book_id = $1", id); err != nil {
-		return err
-	}
-	result, err := tx.Exec("DELETE FROM book WHERE id = $1", id)
-	if err != nil {
-		return err
-	}
-	if affected, err := result.RowsAffected(); err != nil {
-		return err
-	} else if affected == 0 {
-		return sql.ErrNoRows
-	}
-	return tx.Commit()
+	return bs.db.Transaction(func(tx *gorm.DB) error {
+		model := bookModel{ID: id}
+		if err := tx.Model(&model).Association("Authors").Clear(); err != nil {
+			return err
+		}
+		result := tx.Delete(&bookModel{}, id)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return sql.ErrNoRows
+		}
+		return nil
+	})
 }
 
 func (bs *bookStorage) Borrow(bookID int, readerID int) error {
-	result, err := bs.db.Exec("UPDATE book SET reader_id = $1 WHERE id = $2", readerID, bookID)
-	if err != nil {
-		return err
+	return bs.updateReader(bookID, &readerID)
+}
+
+func (bs *bookStorage) Return(bookID int) error {
+	return bs.updateReader(bookID, nil)
+}
+
+func (bs *bookStorage) updateReader(bookID int, readerID *int) error {
+	result := bs.db.Model(&bookModel{}).Where("id = ?", bookID).Update("reader_id", readerID)
+	if result.Error != nil {
+		return result.Error
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
+	if result.RowsAffected == 0 {
 		return sql.ErrNoRows
 	}
 	return nil
 }
 
-func (bs *bookStorage) Return(bookID int) error {
-	result, err := bs.db.Exec("UPDATE book SET reader_id = NULL WHERE id = $1", bookID)
-	if err != nil {
-		return err
+func toDomain(model bookModel) book.Book {
+	title := model.Title
+	result := book.Book{
+		Id:       model.ID,
+		Title:    &title,
+		IdReader: model.ReaderID,
+		Authors:  make([]author.Author, 0, len(model.Authors)),
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
+	if model.Reader != nil {
+		result.Reader = &reader.Reader{Id: model.Reader.ID, Name: model.Reader.Name}
 	}
-	if rows == 0 {
-		return sql.ErrNoRows
+	for _, modelAuthor := range model.Authors {
+		a := author.Author{Id: modelAuthor.ID, Name: modelAuthor.Name}
+		result.Authors = append(result.Authors, a)
 	}
-	return nil
+	return result
+}
+
+func authorModels(ids []int) []authorModel {
+	models := make([]authorModel, 0, len(ids))
+	seen := make(map[int]struct{}, len(ids))
+	for _, id := range ids {
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		models = append(models, authorModel{ID: id})
+	}
+	return models
 }

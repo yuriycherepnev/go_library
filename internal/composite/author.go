@@ -15,7 +15,7 @@ type AuthorComposite struct {
 }
 
 func NewAuthorComposite(composite *PostgresComposite) (*AuthorComposite, error) {
-	storage := adapter.NewStorage(composite.db)
+	storage := adapter.NewStorage(composite.gormDB)
 	service := useCase.NewService(storage)
 	apiHandler := authorHandler.NewHandler(service)
 
