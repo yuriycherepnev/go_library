@@ -13,33 +13,33 @@ func main() {
 	cfg := config.GetConfig()
 	log := logger.GetLogger()
 
-	mysqlComposite, err := composite.NewMysqlComposite(
+	postgresComposite, err := composite.NewPostgresComposite(
 		context.Background(),
-		cfg.MySQLDb.Host,
-		cfg.MySQLDb.Port,
-		cfg.MySQLDb.User,
-		cfg.MySQLDb.Password,
-		cfg.MySQLDb.DBName)
+		cfg.PostgresDB.Host,
+		cfg.PostgresDB.Port,
+		cfg.PostgresDB.User,
+		cfg.PostgresDB.Password,
+		cfg.PostgresDB.DBName)
 
 	if err != nil {
-		log.Error.Println("mysql composite failed")
+		log.Error.Println("postgres composite failed")
 	}
 
 	router := httprouter.New()
 
-	authorComposite, err := composite.NewAuthorComposite(mysqlComposite)
+	authorComposite, err := composite.NewAuthorComposite(postgresComposite)
 	if err != nil {
 		log.Error.Println("author composite failed")
 	}
 	authorComposite.Handler.Register(router)
 
-	bookComposite, err := composite.NewBookComposite(mysqlComposite)
+	bookComposite, err := composite.NewBookComposite(postgresComposite)
 	if err != nil {
 		log.Error.Println("author composite failed")
 	}
 	bookComposite.Handler.Register(router)
 
-	readerComposite, err := composite.NewReaderComposite(mysqlComposite)
+	readerComposite, err := composite.NewReaderComposite(postgresComposite)
 	if err != nil {
 		log.Error.Println("reader composite failed")
 	}

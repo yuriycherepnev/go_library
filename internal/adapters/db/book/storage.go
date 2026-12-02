@@ -28,7 +28,7 @@ func (bs *bookStorage) GetOne(id int) (*book.Book, error) {
         FROM book b
         LEFT JOIN author a ON b.id_author = a.id
         LEFT JOIN reader r ON b.id_reader = r.id
-        WHERE b.id = ?
+        WHERE b.id = $1
     `
 	var b book.Book
 	var aID, _ sql.NullInt64
@@ -105,20 +105,14 @@ func (bs *bookStorage) GetAll() ([]book.Book, error) {
 func (bs *bookStorage) Create(title string, idAuthor int) (*book.Book, error) {
 	query := `
 		INSERT INTO book (title, id_author)
-		VALUES (?, ?)
+		VALUES ($1, $2) RETURNING id
 	`
 
-	result, err := bs.db.Exec(query, title, idAuthor)
-	if err != nil {
+	var id int
+	if err := bs.db.QueryRow(query, title, idAuthor).Scan(&id); err != nil {
 		return nil, err
 	}
-
-	id, err := result.LastInsertId()
-	if err != nil {
-		return nil, err
-	}
-
-	return bs.GetOne(int(id))
+	return bs.GetOne(id)
 }
 
 func (bs *bookStorage) Update(id int, title string, idAuthor *int) error {
@@ -127,15 +121,15 @@ func (bs *bookStorage) Update(id int, title string, idAuthor *int) error {
 	if idAuthor == nil {
 		query := `
 			UPDATE book
-			SET title = ?
-			WHERE id = ?
+			SET title = $1
+			WHERE id = $2
 		`
 		_, err = bs.db.Exec(query, title, id)
 	} else {
 		query := `
 			UPDATE book
-			SET title = ?, id_author = ?
-			WHERE id = ?
+			SET title = $1, id_author = $2
+			WHERE id = $3
 		`
 		_, err = bs.db.Exec(query, title, *idAuthor, id)
 	}
@@ -150,7 +144,7 @@ func (bs *bookStorage) Update(id int, title string, idAuthor *int) error {
 func (bs *bookStorage) Delete(id int) error {
 	query := `
 		DELETE FROM book
-		WHERE id = ?
+		WHERE id = $1
 	`
 
 	_, err := bs.db.Exec(query, id)
@@ -164,7 +158,7 @@ func (bs *bookStorage) Delete(id int) error {
 
 func (bs *bookStorage) Borrow(bookID int, readerID int) error {
 	result, err := bs.db.Exec(
-		"UPDATE book SET id_reader = ? WHERE id = ?",
+		"UPDATE book SET id_reader = $1 WHERE id = $2",
 		readerID,
 		bookID,
 	)
@@ -180,7 +174,7 @@ func (bs *bookStorage) Borrow(bookID int, readerID int) error {
 
 func (bs *bookStorage) Return(bookID int) error {
 	result, err := bs.db.Exec(
-		"UPDATE book SET id_reader = NULL WHERE id = ?",
+		"UPDATE book SET id_reader = NULL WHERE id = $1",
 		bookID,
 	)
 	if err != nil {

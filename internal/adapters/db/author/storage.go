@@ -21,7 +21,7 @@ func NewStorage(db *sql.DB) author.Repository {
 
 func (as *authorStorage) GetOne(id int) (*author.Author, error) {
 	var a author.Author
-	err := as.db.QueryRow("SELECT id, name FROM author WHERE id = ?", id).Scan(&a.Id, &a.Name)
+	err := as.db.QueryRow("SELECT id, name FROM author WHERE id = $1", id).Scan(&a.Id, &a.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -53,16 +53,16 @@ func (as *authorStorage) GetAll() (authors []author.Author, err error) {
 }
 
 func (as *authorStorage) Create(name string) (*author.Author, error) {
-	result, err := as.db.Exec("INSERT INTO author(name) VALUES(?)", name)
+	var id int
+	err := as.db.QueryRow("INSERT INTO author(name) VALUES($1) RETURNING id", name).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-	id, _ := result.LastInsertId()
-	return &author.Author{Id: int(id), Name: name}, nil
+	return &author.Author{Id: id, Name: name}, nil
 }
 
 func (as *authorStorage) Update(id int, name string) error {
-	_, err := as.db.Exec("UPDATE author SET name = ? WHERE id = ?", name, id)
+	_, err := as.db.Exec("UPDATE author SET name = $1 WHERE id = $2", name, id)
 	if err != nil {
 		return err
 	}
@@ -71,11 +71,11 @@ func (as *authorStorage) Update(id int, name string) error {
 
 func (as *authorStorage) Delete(id int) error {
 	var count int
-	as.db.QueryRow("SELECT COUNT(*) FROM book WHERE id_author = ?", id).Scan(&count)
+	as.db.QueryRow("SELECT COUNT(*) FROM book WHERE id_author = $1", id).Scan(&count)
 	if count > 0 {
 		return domain.ErrAuthorHasBooks
 	}
-	result, err := as.db.Exec("DELETE FROM author WHERE id = ?", id)
+	result, err := as.db.Exec("DELETE FROM author WHERE id = $1", id)
 	if err != nil {
 		return err
 	}

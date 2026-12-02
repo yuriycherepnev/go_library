@@ -16,7 +16,7 @@ type DBConfig struct {
 }
 
 type Config struct {
-	MySQLDb DBConfig
+	PostgresDB DBConfig
 }
 
 func GetConfig() *Config {
@@ -28,9 +28,9 @@ func GetConfig() *Config {
 	fmt.Println(os.Getenv("DB_HOST"))
 
 	return &Config{
-		MySQLDb: DBConfig{
+		PostgresDB: DBConfig{
 			Host:     getEnv("DB_HOST", "localhost"),
-			Port:     getEnv("DB_PORT", "3306"),
+			Port:     getEnv("DB_PORT", "5432"),
 			User:     getEnv("DB_USER", "user"),
 			Password: getEnv("DB_PASSWORD", "pass"),
 			DBName:   getEnv("DB_NAME", "library"),

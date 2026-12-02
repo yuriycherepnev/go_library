@@ -14,7 +14,7 @@ type ReaderComposite struct {
 	Handler handler.Handler
 }
 
-func NewReaderComposite(composite *MysqlComposite) (*ReaderComposite, error) {
+func NewReaderComposite(composite *PostgresComposite) (*ReaderComposite, error) {
 	storage := adapter.NewStorage(composite.db)
 	service := useCase.NewService(storage)
 	apiHandler := readerHandler.NewHandler(service)

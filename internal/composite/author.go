@@ -14,7 +14,7 @@ type AuthorComposite struct {
 	Handler handler.Handler
 }
 
-func NewAuthorComposite(composite *MysqlComposite) (*AuthorComposite, error) {
+func NewAuthorComposite(composite *PostgresComposite) (*AuthorComposite, error) {
 	storage := adapter.NewStorage(composite.db)
 	service := useCase.NewService(storage)
 	apiHandler := authorHandler.NewHandler(service)

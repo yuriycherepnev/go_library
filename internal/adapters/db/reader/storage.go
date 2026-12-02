@@ -21,7 +21,7 @@ func NewStorage(db *sql.DB) reader.Repository {
 
 func (s *readerStorage) GetOne(id int) (*reader.Reader, error) {
 	var r reader.Reader
-	err := s.db.QueryRow("SELECT id, name FROM reader WHERE id = ?", id).Scan(&r.Id, &r.Name)
+	err := s.db.QueryRow("SELECT id, name FROM reader WHERE id = $1", id).Scan(&r.Id, &r.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -50,17 +50,17 @@ func (s *readerStorage) GetAll() ([]reader.Reader, error) {
 }
 
 func (s *readerStorage) Create(name string) (*reader.Reader, error) {
-	result, err := s.db.Exec("INSERT INTO reader(name) VALUES(?)", name)
+	var id int
+	err := s.db.QueryRow("INSERT INTO reader(name) VALUES($1) RETURNING id", name).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-	id, _ := result.LastInsertId()
-	r := &reader.Reader{Id: int(id), Name: name}
+	r := &reader.Reader{Id: id, Name: name}
 	return r, nil
 }
 
 func (s *readerStorage) Update(id int, name string) error {
-	result, err := s.db.Exec("UPDATE reader SET name = ? WHERE id = ?", name, id)
+	result, err := s.db.Exec("UPDATE reader SET name = $1 WHERE id = $2", name, id)
 	if err != nil {
 		return err
 	}
@@ -73,11 +73,11 @@ func (s *readerStorage) Update(id int, name string) error {
 
 func (s *readerStorage) Delete(id int) error {
 	var count int
-	s.db.QueryRow("SELECT COUNT(*) FROM book WHERE id_reader = ?", id).Scan(&count)
+	s.db.QueryRow("SELECT COUNT(*) FROM book WHERE id_reader = $1", id).Scan(&count)
 	if count > 0 {
 		return domain.ErrReaderHasBooks
 	}
-	result, err := s.db.Exec("DELETE FROM reader WHERE id = ?", id)
+	result, err := s.db.Exec("DELETE FROM reader WHERE id = $1", id)
 	if err != nil {
 		return err
 	}

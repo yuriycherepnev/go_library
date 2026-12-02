@@ -16,7 +16,7 @@ type BookComposite struct {
 	Handler handler.Handler
 }
 
-func NewBookComposite(composite *MysqlComposite) (*BookComposite, error) {
+func NewBookComposite(composite *PostgresComposite) (*BookComposite, error) {
 	authorStorage := authorAdapter.NewStorage(composite.db)
 	bookStorage := bookAdapter.NewStorage(composite.db)
 	readerStorage := readerAdapter.NewStorage(composite.db)
