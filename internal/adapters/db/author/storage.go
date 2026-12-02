@@ -1,5 +1,3 @@
-// adapter - реализация репозитория
-
 package author
 
 import (
@@ -7,83 +5,84 @@ import (
 	"errors"
 	"go-library/internal/domain"
 	"go-library/internal/domain/author"
+
+	"gorm.io/gorm"
 )
 
 type authorStorage struct {
-	db *sql.DB
+	db *gorm.DB
 }
 
-func NewStorage(db *sql.DB) author.Repository {
-	return &authorStorage{
-		db: db,
-	}
+type authorModel struct {
+	ID   int    `gorm:"column:id;primaryKey"`
+	Name string `gorm:"column:name"`
+}
+
+func (authorModel) TableName() string { return "author" }
+
+func NewStorage(db *gorm.DB) author.Repository {
+	return &authorStorage{db: db}
 }
 
 func (as *authorStorage) GetOne(id int) (*author.Author, error) {
-	var a author.Author
-	err := as.db.QueryRow("SELECT id, name FROM author WHERE id = $1", id).Scan(&a.Id, &a.Name)
-	if errors.Is(err, sql.ErrNoRows) {
+	var model authorModel
+	err := as.db.First(&model, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &a, nil
+	return &author.Author{Id: model.ID, Name: model.Name}, nil
 }
 
-func (as *authorStorage) GetAll() (authors []author.Author, err error) {
-	rows, err := as.db.Query("SELECT id, name FROM author ORDER BY id")
-	if err != nil {
+func (as *authorStorage) GetAll() ([]author.Author, error) {
+	var models []authorModel
+	if err := as.db.Order("id").Find(&models).Error; err != nil {
 		return nil, err
 	}
-	defer func() {
-		closeErr := rows.Close()
-		if closeErr != nil {
-			err = closeErr
-		}
-	}()
-	for rows.Next() {
-		var a author.Author
-		if err = rows.Scan(&a.Id, &a.Name); err != nil {
-			return nil, err
-		}
-		authors = append(authors, a)
+	authors := make([]author.Author, 0, len(models))
+	for _, model := range models {
+		authors = append(authors, author.Author{Id: model.ID, Name: model.Name})
 	}
 	return authors, nil
 }
 
 func (as *authorStorage) Create(name string) (*author.Author, error) {
-	var id int
-	err := as.db.QueryRow("INSERT INTO author(name) VALUES($1) RETURNING id", name).Scan(&id)
-	if err != nil {
+	model := authorModel{Name: name}
+	if err := as.db.Create(&model).Error; err != nil {
 		return nil, err
 	}
-	return &author.Author{Id: id, Name: name}, nil
+	return &author.Author{Id: model.ID, Name: model.Name}, nil
 }
 
 func (as *authorStorage) Update(id int, name string) error {
-	_, err := as.db.Exec("UPDATE author SET name = $1 WHERE id = $2", name, id)
-	if err != nil {
-		return err
+	result := as.db.Model(&authorModel{}).Where("id = ?", id).Update("name", name)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return sql.ErrNoRows
 	}
 	return nil
 }
 
 func (as *authorStorage) Delete(id int) error {
-	var count int
-	if err := as.db.QueryRow("SELECT COUNT(*) FROM book_author WHERE author_id = $1", id).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return domain.ErrAuthorHasBooks
-	}
-	result, err := as.db.Exec("DELETE FROM author WHERE id = $1", id)
-	if err != nil {
-		return err
-	}
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+	return as.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Table("book_author").Where("author_id = ?", id).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return domain.ErrAuthorHasBooks
+		}
+		result := tx.Delete(&authorModel{}, id)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return sql.ErrNoRows
+		}
+		return nil
+	})
 }

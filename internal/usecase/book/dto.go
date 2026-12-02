@@ -1,14 +1,14 @@
 package book
 
 type CreateBookDTO struct {
-	Title    string `json:"title"`
-	IdAuthor int    `json:"id_author"`
+	Title     string `json:"title"`
+	AuthorIDs []int  `json:"author_ids"`
 }
 
 type UpdateBookDTO struct {
-	Id       int    `json:"id"`
-	Title    string `json:"title"`
-	IdAuthor *int   `json:"id_author"`
+	Id        int    `json:"id"`
+	Title     string `json:"title"`
+	AuthorIDs *[]int `json:"author_ids"`
 }
 
 type DeleteBookDTO struct {

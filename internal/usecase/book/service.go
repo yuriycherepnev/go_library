@@ -44,16 +44,11 @@ func (s *service) GetAll() ([]bookDomain.Book, error) {
 }
 
 func (s *service) Create(request CreateBookDTO) (*bookDomain.Book, error) {
-	a, err := s.authorStorage.GetOne(request.IdAuthor)
-	if err != nil {
+	if err := s.ensureAuthorsExist(request.AuthorIDs); err != nil {
 		return nil, err
 	}
 
-	if a == nil {
-		return nil, domain.ErrAuthorNotFound
-	}
-
-	b, err := s.bookStorage.Create(request.Title, request.IdAuthor)
+	b, err := s.bookStorage.Create(request.Title, request.AuthorIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -62,14 +57,9 @@ func (s *service) Create(request CreateBookDTO) (*bookDomain.Book, error) {
 }
 
 func (s *service) Update(request UpdateBookDTO) (*bookDomain.Book, error) {
-	if request.IdAuthor != nil {
-		a, err := s.authorStorage.GetOne(*request.IdAuthor)
-		if err != nil {
+	if request.AuthorIDs != nil {
+		if err := s.ensureAuthorsExist(*request.AuthorIDs); err != nil {
 			return nil, err
-		}
-
-		if a == nil {
-			return nil, domain.ErrAuthorNotFound
 		}
 	}
 
@@ -82,12 +72,28 @@ func (s *service) Update(request UpdateBookDTO) (*bookDomain.Book, error) {
 		return nil, domain.ErrBookNotFound
 	}
 
-	err = s.bookStorage.Update(request.Id, request.Title, request.IdAuthor)
+	err = s.bookStorage.Update(request.Id, request.Title, request.AuthorIDs)
 	if err != nil {
 		return nil, err
 	}
 
 	return s.bookStorage.GetOne(request.Id)
+}
+
+func (s *service) ensureAuthorsExist(authorIDs []int) error {
+	for _, id := range authorIDs {
+		if id <= 0 {
+			return domain.ErrAuthorNotFound
+		}
+		a, err := s.authorStorage.GetOne(id)
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return domain.ErrAuthorNotFound
+		}
+	}
+	return nil
 }
 
 func (s *service) Delete(request DeleteBookDTO) (*bookDomain.Book, error) {
