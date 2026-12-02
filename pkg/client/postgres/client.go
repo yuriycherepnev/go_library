@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -30,7 +31,7 @@ func (c Config) DSN() string {
 
 func NewClient(ctx context.Context, host, port, user, password, dbName string) (*sql.DB, error) {
 	config := Config{Host: host, Port: port, User: user, Password: password, DBName: dbName}
-	pgxConfig, err := stdlib.ParseConfig(config.DSN())
+	pgxConfig, err := pgx.ParseConfig(config.DSN())
 	if err != nil {
 		return nil, fmt.Errorf("invalid PostgreSQL connection config: %w", err)
 	}
