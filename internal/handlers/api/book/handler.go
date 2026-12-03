@@ -2,9 +2,8 @@ package book
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"github.com/julienschmidt/httprouter"
+	"github.com/labstack/echo/v4"
 	"go-library/internal/handlers"
 	"go-library/internal/usecase/book"
 	"net/http"
@@ -20,7 +19,7 @@ func NewHandler(service book.Service) handlers.Handler {
 	return &handler{bookService: service}
 }
 
-func (h *handler) Register(router *httprouter.Router) {
+func (h *handler) Register(router *echo.Echo) {
 	router.GET("/book/:id", h.GetBookById)
 	router.GET("/books", h.GetAllBooks)
 	router.POST("/book", h.CreateBook)
@@ -31,95 +30,82 @@ func (h *handler) Register(router *httprouter.Router) {
 	router.POST("/book/return", h.ReturnBook)
 }
 
-func (h *handler) GetBookById(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	id, err := strconv.Atoi(params.ByName("id"))
+func (h *handler) GetBookById(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid id")
 	}
 
 	b, err := h.bookService.GetById(id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			handlers.WriteError(w, http.StatusNotFound, "book not found")
-			return
+			return handlers.WriteError(c, http.StatusNotFound, "book not found")
 		}
 
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	handlers.WriteJSON(w, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, b)
 }
 
-func (h *handler) GetAllBooks(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func (h *handler) GetAllBooks(c echo.Context) error {
 	books, err := h.bookService.GetAll()
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	handlers.WriteJSON(w, http.StatusOK, books)
+	return handlers.WriteJSON(c, http.StatusOK, books)
 }
 
-func (h *handler) CreateBook(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func (h *handler) CreateBook(c echo.Context) error {
 	var request book.CreateBookDTO
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err := c.Bind(&request); err != nil {
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid request body")
 	}
 
 	if request.Title == "" {
-		handlers.WriteError(w, http.StatusBadRequest, "title is required")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "title is required")
 	}
 
 	if len(request.AuthorIDs) == 0 {
-		handlers.WriteError(w, http.StatusBadRequest, "author_ids must contain at least one author id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "author_ids must contain at least one author id")
 	}
 	for _, authorID := range request.AuthorIDs {
 		if authorID <= 0 {
-			handlers.WriteError(w, http.StatusBadRequest, "author_ids must contain positive ids")
-			return
+			return handlers.WriteError(c, http.StatusBadRequest, "author_ids must contain positive ids")
 		}
 	}
 
 	b, err := h.bookService.Create(request)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	handlers.WriteJSON(w, http.StatusCreated, b)
+	return handlers.WriteJSON(c, http.StatusCreated, b)
 }
 
-func (h *handler) UpdateBook(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	id, err := strconv.Atoi(params.ByName("id"))
+func (h *handler) UpdateBook(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid id")
 	}
 
 	var request book.UpdateBookDTO
 
-	if err = json.NewDecoder(r.Body).Decode(&request); err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err = c.Bind(&request); err != nil {
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid request body")
 	}
 
 	request.Id = id
 	request.Title = strings.TrimSpace(request.Title)
 
 	if request.Title == "" {
-		handlers.WriteError(w, http.StatusBadRequest, "title is required")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "title is required")
 	}
 	if request.AuthorIDs != nil {
 		for _, authorID := range *request.AuthorIDs {
 			if authorID <= 0 {
-				handlers.WriteError(w, http.StatusBadRequest, "author_ids must contain positive ids")
-				return
+				return handlers.WriteError(c, http.StatusBadRequest, "author_ids must contain positive ids")
 			}
 		}
 	}
@@ -127,22 +113,19 @@ func (h *handler) UpdateBook(w http.ResponseWriter, r *http.Request, params http
 	b, err := h.bookService.Update(request)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			handlers.WriteError(w, http.StatusNotFound, "book not found")
-			return
+			return handlers.WriteError(c, http.StatusNotFound, "book not found")
 		}
 
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	handlers.WriteJSON(w, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, b)
 }
 
-func (h *handler) DeleteBook(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	id, err := strconv.Atoi(params.ByName("id"))
+func (h *handler) DeleteBook(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid id")
 	}
 
 	request := book.DeleteBookDTO{
@@ -152,47 +135,41 @@ func (h *handler) DeleteBook(w http.ResponseWriter, r *http.Request, params http
 	b, err := h.bookService.Delete(request)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			handlers.WriteError(w, http.StatusNotFound, "book not found")
-			return
+			return handlers.WriteError(c, http.StatusNotFound, "book not found")
 		}
 
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	handlers.WriteJSON(w, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, b)
 }
 
-func (h *handler) BorrowBook(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func (h *handler) BorrowBook(c echo.Context) error {
 	var request book.BorrowBookDTO
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err := c.Bind(&request); err != nil {
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid request body")
 	}
 
 	b, err := h.bookService.Borrow(request)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	handlers.WriteJSON(w, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, b)
 }
 
-func (h *handler) ReturnBook(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func (h *handler) ReturnBook(c echo.Context) error {
 	var request book.ReturnBookDTO
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err := c.Bind(&request); err != nil {
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid request body")
 	}
 
 	b, err := h.bookService.Return(request)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	handlers.WriteJSON(w, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, b)
 }

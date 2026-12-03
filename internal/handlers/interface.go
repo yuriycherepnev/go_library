@@ -1,7 +1,7 @@
 package handlers
 
-import "github.com/julienschmidt/httprouter"
+import "github.com/labstack/echo/v4"
 
 type Handler interface {
-	Register(router *httprouter.Router)
+	Register(router *echo.Echo)
 }
