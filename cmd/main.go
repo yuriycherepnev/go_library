@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
-	"github.com/julienschmidt/httprouter"
+	"errors"
+	"net/http"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	"go-library/configs"
 	"go-library/internal/composite"
+	"go-library/internal/handlers"
 	"go-library/pkg/logging"
-	"net/http"
 )
 
 func main() {
@@ -19,14 +23,31 @@ func main() {
 		cfg.PostgresDB.Port,
 		cfg.PostgresDB.User,
 		cfg.PostgresDB.Password,
-		cfg.PostgresDB.DBName)
-
+		cfg.PostgresDB.DBName,
+	)
 	if err != nil {
 		log.Error.Printf("postgres composite failed: %v", err)
 		return
 	}
 
-	router := httprouter.New()
+	router := echo.New()
+	router.Use(middleware.Logger(), middleware.Recover())
+	router.HTTPErrorHandler = func(err error, c echo.Context) {
+		if c.Response().Committed {
+			return
+		}
+		status := http.StatusInternalServerError
+		message := http.StatusText(status)
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			status = httpErr.Code
+			message = http.StatusText(status)
+			if text, ok := httpErr.Message.(string); ok {
+				message = text
+			}
+		}
+		_ = handlers.WriteError(c, status, message)
+	}
 
 	authorComposite, err := composite.NewAuthorComposite(postgresComposite)
 	if err != nil {
@@ -49,8 +70,7 @@ func main() {
 	}
 	readerComposite.Handler.Register(router)
 
-	err = http.ListenAndServe(":8088", router)
-	if err != nil {
-		return
+	if err := router.Start(":8088"); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error.Printf("http server failed: %v", err)
 	}
 }

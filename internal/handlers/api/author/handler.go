@@ -1,8 +1,7 @@
 package author
 
 import (
-	"encoding/json"
-	"github.com/julienschmidt/httprouter"
+	"github.com/labstack/echo/v4"
 	"go-library/internal/handlers"
 	"go-library/internal/usecase/author"
 	"net/http"
@@ -18,7 +17,7 @@ func NewHandler(service author.Service) handlers.Handler {
 	return &handler{authorService: service}
 }
 
-func (h *handler) Register(router *httprouter.Router) {
+func (h *handler) Register(router *echo.Echo) {
 	router.GET("/author/:id", h.GetAuthorByID)
 	router.GET("/authors", h.GetAuthors)
 	router.POST("/author", h.CreateAuthor)
@@ -26,75 +25,65 @@ func (h *handler) Register(router *httprouter.Router) {
 	router.DELETE("/author/:id", h.DeleteAuthor)
 }
 
-func (h *handler) GetAuthors(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+func (h *handler) GetAuthors(c echo.Context) error {
 	authors, err := h.authorService.GetAll()
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	handlers.WriteJSON(w, http.StatusOK, authors)
+	return handlers.WriteJSON(c, http.StatusOK, authors)
 }
 
-func (h *handler) GetAuthorByID(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	id, err := strconv.Atoi(params.ByName("id"))
+func (h *handler) GetAuthorByID(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid id")
 	}
 	a, err := h.authorService.GetById(id)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	handlers.WriteJSON(w, http.StatusOK, a)
+	return handlers.WriteJSON(c, http.StatusOK, a)
 }
 
-func (h *handler) CreateAuthor(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+func (h *handler) CreateAuthor(c echo.Context) error {
 	var request author.CreateAuthorDTO
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err := c.Bind(&request); err != nil {
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid request body")
 	}
 	a, err := h.authorService.Create(request)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	handlers.WriteJSON(w, http.StatusCreated, a)
+	return handlers.WriteJSON(c, http.StatusCreated, a)
 }
 
-func (h *handler) UpdateAuthor(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	id, err := strconv.Atoi(params.ByName("id"))
+func (h *handler) UpdateAuthor(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid id")
 	}
 	var request author.UpdateAuthorDTO
-	if err = json.NewDecoder(r.Body).Decode(&request); err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err = c.Bind(&request); err != nil {
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid request body")
 	}
 	request.Id = id
 	request.Name = strings.TrimSpace(request.Name)
 	a, err := h.authorService.Update(request)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	handlers.WriteJSON(w, http.StatusOK, a)
+	return handlers.WriteJSON(c, http.StatusOK, a)
 }
 
-func (h *handler) DeleteAuthor(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	id, err := strconv.Atoi(params.ByName("id"))
+func (h *handler) DeleteAuthor(c echo.Context) error {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, "invalid id")
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, "invalid id")
 	}
 	request := author.DeleteAuthorDTO{Id: id}
 	a, err := h.authorService.Delete(request)
 	if err != nil {
-		handlers.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	handlers.WriteJSON(w, http.StatusOK, a)
+	return handlers.WriteJSON(c, http.StatusOK, a)
 }

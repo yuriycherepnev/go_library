@@ -1,8 +1,7 @@
 package handlers
 
 import (
-	"encoding/json"
-	"net/http"
+	"github.com/labstack/echo/v4"
 )
 
 type Response struct {
@@ -11,16 +10,13 @@ type Response struct {
 	Error   any  `json:"error,omitempty"`
 }
 
-func WriteJSON(
-	w http.ResponseWriter,
-	status int,
-	data any,
-) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
+func WriteJSON(c echo.Context, status int, data any) error {
+	return c.JSON(status, Response{Success: true, Data: data})
+}
 
-	_ = json.NewEncoder(w).Encode(Response{
-		Success: true,
-		Data:    data,
+func WriteError(c echo.Context, status int, message string) error {
+	return c.JSON(status, Response{
+		Success: false,
+		Error:   map[string]string{"message": message},
 	})
 }
