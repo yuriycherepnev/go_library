@@ -9,7 +9,7 @@ import (
 
 type Book struct {
 	Id       int             `json:"id"`
-	Title    *string         `json:"title"`
+	Title    string          `json:"title"`
 	IdReader *int            `json:"reader_id"`
 	Authors  []author.Author `json:"authors"`
 	Reader   *reader.Reader  `json:"reader,omitempty"`

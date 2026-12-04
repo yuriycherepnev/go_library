@@ -3,8 +3,10 @@ package author
 import (
 	"database/sql"
 	"errors"
+	dbmodels "go-library/internal/adapters/db/models"
 	"go-library/internal/domain"
 	"go-library/internal/domain/author"
+	"go-library/internal/mapper"
 
 	"gorm.io/gorm"
 )
@@ -13,12 +15,7 @@ type authorStorage struct {
 	db *gorm.DB
 }
 
-type authorModel struct {
-	ID   int    `gorm:"column:id;primaryKey"`
-	Name string `gorm:"column:name"`
-}
-
-func (authorModel) TableName() string { return "author" }
+type authorModel = dbmodels.Author
 
 func NewStorage(db *gorm.DB) author.Repository {
 	return &authorStorage{db: db}
@@ -26,24 +23,25 @@ func NewStorage(db *gorm.DB) author.Repository {
 
 func (as *authorStorage) GetOne(id int) (*author.Author, error) {
 	var model authorModel
-	err := as.db.First(&model, id).Error
+	err := as.db.Preload("Books").First(&model, id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &author.Author{Id: model.ID, Name: model.Name}, nil
+	result := mapper.AuthorModelToDomain(model)
+	return &result, nil
 }
 
 func (as *authorStorage) GetAll() ([]author.Author, error) {
 	var models []authorModel
-	if err := as.db.Order("id").Find(&models).Error; err != nil {
+	if err := as.db.Preload("Books").Order("id").Find(&models).Error; err != nil {
 		return nil, err
 	}
 	authors := make([]author.Author, 0, len(models))
 	for _, model := range models {
-		authors = append(authors, author.Author{Id: model.ID, Name: model.Name})
+		authors = append(authors, mapper.AuthorModelToDomain(model))
 	}
 	return authors, nil
 }

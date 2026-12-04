@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/labstack/echo/v4"
 	"go-library/internal/handlers"
+	"go-library/internal/mapper"
 	"go-library/internal/usecase/book"
 	"net/http"
 	"strconv"
@@ -45,7 +46,7 @@ func (h *handler) GetBookById(c echo.Context) error {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	return handlers.WriteJSON(c, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.BookPtrToDTO(b))
 }
 
 func (h *handler) GetAllBooks(c echo.Context) error {
@@ -53,7 +54,7 @@ func (h *handler) GetAllBooks(c echo.Context) error {
 	if err != nil {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	return handlers.WriteJSON(c, http.StatusOK, books)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.BooksToDTO(books))
 }
 
 func (h *handler) CreateBook(c echo.Context) error {
@@ -81,7 +82,7 @@ func (h *handler) CreateBook(c echo.Context) error {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	return handlers.WriteJSON(c, http.StatusCreated, b)
+	return handlers.WriteJSON(c, http.StatusCreated, mapper.BookPtrToDTO(b))
 }
 
 func (h *handler) UpdateBook(c echo.Context) error {
@@ -119,7 +120,7 @@ func (h *handler) UpdateBook(c echo.Context) error {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	return handlers.WriteJSON(c, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.BookPtrToDTO(b))
 }
 
 func (h *handler) DeleteBook(c echo.Context) error {
@@ -141,7 +142,7 @@ func (h *handler) DeleteBook(c echo.Context) error {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	return handlers.WriteJSON(c, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.BookPtrToDTO(b))
 }
 
 func (h *handler) BorrowBook(c echo.Context) error {
@@ -156,7 +157,7 @@ func (h *handler) BorrowBook(c echo.Context) error {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	return handlers.WriteJSON(c, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.BookPtrToDTO(b))
 }
 
 func (h *handler) ReturnBook(c echo.Context) error {
@@ -171,5 +172,5 @@ func (h *handler) ReturnBook(c echo.Context) error {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
 
-	return handlers.WriteJSON(c, http.StatusOK, b)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.BookPtrToDTO(b))
 }

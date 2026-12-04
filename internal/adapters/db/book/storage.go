@@ -3,9 +3,9 @@ package book
 import (
 	"database/sql"
 	"errors"
-	"go-library/internal/domain/author"
+	dbmodels "go-library/internal/adapters/db/models"
 	"go-library/internal/domain/book"
-	"go-library/internal/domain/reader"
+	"go-library/internal/mapper"
 
 	"gorm.io/gorm"
 )
@@ -14,29 +14,7 @@ type bookStorage struct {
 	db *gorm.DB
 }
 
-type bookModel struct {
-	ID       int           `gorm:"column:id;primaryKey"`
-	Title    string        `gorm:"column:title"`
-	ReaderID *int          `gorm:"column:reader_id"`
-	Reader   *readerModel  `gorm:"foreignKey:ReaderID;references:ID"`
-	Authors  []authorModel `gorm:"many2many:book_author;foreignKey:ID;joinForeignKey:BookID;references:ID;joinReferences:AuthorID"`
-}
-
-func (bookModel) TableName() string { return "book" }
-
-type authorModel struct {
-	ID   int    `gorm:"column:id;primaryKey"`
-	Name string `gorm:"column:name"`
-}
-
-func (authorModel) TableName() string { return "author" }
-
-type readerModel struct {
-	ID   int    `gorm:"column:id;primaryKey"`
-	Name string `gorm:"column:name"`
-}
-
-func (readerModel) TableName() string { return "reader" }
+type bookModel = dbmodels.Book
 
 func NewStorage(db *gorm.DB) book.Repository {
 	return &bookStorage{db: db}
@@ -51,7 +29,7 @@ func (bs *bookStorage) GetOne(id int) (*book.Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := toDomain(model)
+	result := mapper.BookModelToDomain(model)
 	return &result, nil
 }
 
@@ -62,7 +40,7 @@ func (bs *bookStorage) GetAll() ([]book.Book, error) {
 	}
 	books := make([]book.Book, 0, len(models))
 	for _, model := range models {
-		books = append(books, toDomain(model))
+		books = append(books, mapper.BookModelToDomain(model))
 	}
 	return books, nil
 }
@@ -76,7 +54,7 @@ func (bs *bookStorage) Create(title string, authorIDs []int) (*book.Book, error)
 		if len(authorIDs) == 0 {
 			return nil
 		}
-		return tx.Model(&model).Association("Authors").Append(authorModels(authorIDs))
+		return tx.Model(&model).Association("Authors").Append(mapper.AuthorModels(authorIDs))
 	})
 	if err != nil {
 		return nil, err
@@ -95,7 +73,7 @@ func (bs *bookStorage) Update(id int, title string, authorIDs *[]int) error {
 		}
 		if authorIDs != nil {
 			model := bookModel{ID: id}
-			if err := tx.Model(&model).Association("Authors").Replace(authorModels(*authorIDs)); err != nil {
+			if err := tx.Model(&model).Association("Authors").Replace(mapper.AuthorModels(*authorIDs)); err != nil {
 				return err
 			}
 		}
@@ -137,35 +115,4 @@ func (bs *bookStorage) updateReader(bookID int, readerID *int) error {
 		return sql.ErrNoRows
 	}
 	return nil
-}
-
-func toDomain(model bookModel) book.Book {
-	title := model.Title
-	result := book.Book{
-		Id:       model.ID,
-		Title:    &title,
-		IdReader: model.ReaderID,
-		Authors:  make([]author.Author, 0, len(model.Authors)),
-	}
-	if model.Reader != nil {
-		result.Reader = &reader.Reader{Id: model.Reader.ID, Name: model.Reader.Name}
-	}
-	for _, modelAuthor := range model.Authors {
-		a := author.Author{Id: modelAuthor.ID, Name: modelAuthor.Name}
-		result.Authors = append(result.Authors, a)
-	}
-	return result
-}
-
-func authorModels(ids []int) []authorModel {
-	models := make([]authorModel, 0, len(ids))
-	seen := make(map[int]struct{}, len(ids))
-	for _, id := range ids {
-		if _, exists := seen[id]; exists {
-			continue
-		}
-		seen[id] = struct{}{}
-		models = append(models, authorModel{ID: id})
-	}
-	return models
 }

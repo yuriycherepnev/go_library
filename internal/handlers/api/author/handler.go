@@ -3,6 +3,7 @@ package author
 import (
 	"github.com/labstack/echo/v4"
 	"go-library/internal/handlers"
+	"go-library/internal/mapper"
 	"go-library/internal/usecase/author"
 	"net/http"
 	"strconv"
@@ -30,7 +31,7 @@ func (h *handler) GetAuthors(c echo.Context) error {
 	if err != nil {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	return handlers.WriteJSON(c, http.StatusOK, authors)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.AuthorsToDTO(authors))
 }
 
 func (h *handler) GetAuthorByID(c echo.Context) error {
@@ -42,7 +43,7 @@ func (h *handler) GetAuthorByID(c echo.Context) error {
 	if err != nil {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	return handlers.WriteJSON(c, http.StatusOK, a)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.AuthorPtrToDTO(a))
 }
 
 func (h *handler) CreateAuthor(c echo.Context) error {
@@ -54,7 +55,7 @@ func (h *handler) CreateAuthor(c echo.Context) error {
 	if err != nil {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	return handlers.WriteJSON(c, http.StatusCreated, a)
+	return handlers.WriteJSON(c, http.StatusCreated, mapper.AuthorPtrToDTO(a))
 }
 
 func (h *handler) UpdateAuthor(c echo.Context) error {
@@ -72,7 +73,7 @@ func (h *handler) UpdateAuthor(c echo.Context) error {
 	if err != nil {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	return handlers.WriteJSON(c, http.StatusOK, a)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.AuthorPtrToDTO(a))
 }
 
 func (h *handler) DeleteAuthor(c echo.Context) error {
@@ -85,5 +86,5 @@ func (h *handler) DeleteAuthor(c echo.Context) error {
 	if err != nil {
 		return handlers.WriteError(c, http.StatusBadRequest, err.Error())
 	}
-	return handlers.WriteJSON(c, http.StatusOK, a)
+	return handlers.WriteJSON(c, http.StatusOK, mapper.AuthorPtrToDTO(a))
 }

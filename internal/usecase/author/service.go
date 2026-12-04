@@ -14,27 +14,15 @@ func NewService(storage authorDomain.Repository) Service {
 }
 
 func (s *service) GetById(id int) (*authorDomain.Author, error) {
-	author, err := s.authorStorage.GetOne(id)
-	if err != nil {
-		return nil, err
-	}
-	return author, nil
+	return s.authorStorage.GetOne(id)
 }
 
 func (s *service) GetAll() ([]authorDomain.Author, error) {
-	authors, err := s.authorStorage.GetAll()
-	if err != nil {
-		return nil, err
-	}
-	return authors, nil
+	return s.authorStorage.GetAll()
 }
 
 func (s *service) Create(request CreateAuthorDTO) (*authorDomain.Author, error) {
-	author, err := s.authorStorage.Create(request.Name)
-	if err != nil {
-		return nil, err
-	}
-	return author, nil
+	return s.authorStorage.Create(request.Name)
 }
 
 func (s *service) Update(request UpdateAuthorDTO) (*authorDomain.Author, error) {
@@ -45,8 +33,7 @@ func (s *service) Update(request UpdateAuthorDTO) (*authorDomain.Author, error) 
 	if a == nil {
 		return nil, domain.ErrAuthorNotFound
 	}
-	err = s.authorStorage.Update(request.Id, request.Name)
-	if err != nil {
+	if err = s.authorStorage.Update(request.Id, request.Name); err != nil {
 		return nil, err
 	}
 	return s.authorStorage.GetOne(request.Id)
@@ -60,8 +47,7 @@ func (s *service) Delete(request DeleteAuthorDTO) (*authorDomain.Author, error) 
 	if a == nil {
 		return nil, domain.ErrAuthorNotFound
 	}
-	err = s.authorStorage.Delete(request.Id)
-	if err != nil {
+	if err = s.authorStorage.Delete(request.Id); err != nil {
 		return nil, err
 	}
 	return a, nil

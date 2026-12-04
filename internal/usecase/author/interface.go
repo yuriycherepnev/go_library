@@ -1,8 +1,6 @@
 package author
 
-import (
-	"go-library/internal/domain/author"
-)
+import "go-library/internal/domain/author"
 
 type Service interface {
 	GetById(id int) (*author.Author, error)
