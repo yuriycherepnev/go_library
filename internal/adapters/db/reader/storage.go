@@ -2,6 +2,7 @@ package reader
 
 import (
 	"database/sql"
+	dbmodels "go-library/internal/adapters/db"
 	"go-library/internal/domain/reader"
 
 	"gorm.io/gorm"
@@ -11,19 +12,12 @@ type readerStorage struct {
 	db *gorm.DB
 }
 
-type readerModel struct {
-	ID   int    `gorm:"column:id;primaryKey"`
-	Name string `gorm:"column:name"`
-}
-
-func (readerModel) TableName() string { return "reader" }
-
 func NewStorage(db *gorm.DB) reader.Repository {
 	return &readerStorage{db: db}
 }
 
 func (s *readerStorage) GetOne(id int) (*reader.Reader, error) {
-	var model readerModel
+	var model dbmodels.Reader
 	err := s.db.First(&model, id).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
@@ -35,7 +29,7 @@ func (s *readerStorage) GetOne(id int) (*reader.Reader, error) {
 }
 
 func (s *readerStorage) GetAll() ([]reader.Reader, error) {
-	var models []readerModel
+	var models []dbmodels.Reader
 	if err := s.db.Order("id").Find(&models).Error; err != nil {
 		return nil, err
 	}
@@ -47,7 +41,7 @@ func (s *readerStorage) GetAll() ([]reader.Reader, error) {
 }
 
 func (s *readerStorage) Create(name string) (*reader.Reader, error) {
-	model := readerModel{Name: name}
+	model := dbmodels.Reader{Name: name}
 	if err := s.db.Create(&model).Error; err != nil {
 		return nil, err
 	}
@@ -55,7 +49,7 @@ func (s *readerStorage) Create(name string) (*reader.Reader, error) {
 }
 
 func (s *readerStorage) Update(id int, name string) error {
-	result := s.db.Model(&readerModel{}).Where("id = ?", id).Update("name", name)
+	result := s.db.Model(&dbmodels.Reader{}).Where("id = ?", id).Update("name", name)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -66,7 +60,7 @@ func (s *readerStorage) Update(id int, name string) error {
 }
 
 func (s *readerStorage) Delete(id int) error {
-	result := s.db.Delete(&readerModel{}, id)
+	result := s.db.Delete(&dbmodels.Reader{}, id)
 	if result.Error != nil {
 		return result.Error
 	}

@@ -1,7 +1,6 @@
 package mapper
 
 import (
-	dbmodels "go-library/internal/adapters/db/models"
 	authorDomain "go-library/internal/domain/author"
 	authorDTO "go-library/internal/usecase/author"
 )
@@ -27,16 +26,4 @@ func AuthorsToDTO(authors []authorDomain.Author) []authorDTO.AuthorResponseDTO {
 		dto = append(dto, AuthorToDTO(author))
 	}
 	return dto
-}
-
-func AuthorModelToDomain(model dbmodels.Author) authorDomain.Author {
-	result := authorDomain.Author{
-		Id:    model.ID,
-		Name:  model.Name,
-		Books: make([]authorDomain.Book, 0, len(model.Books)),
-	}
-	for _, book := range model.Books {
-		result.Books = append(result.Books, authorDomain.Book{Id: book.ID, Title: book.Title})
-	}
-	return result
 }

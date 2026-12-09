@@ -1,4 +1,4 @@
-package models
+package db
 
 type Author struct {
 	ID    int    `gorm:"column:id;primaryKey"`
