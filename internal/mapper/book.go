@@ -1,10 +1,7 @@
 package mapper
 
 import (
-	dbmodels "go-library/internal/adapters/db/models"
-	authorDomain "go-library/internal/domain/author"
 	bookDomain "go-library/internal/domain/book"
-	readerDomain "go-library/internal/domain/reader"
 	bookDTO "go-library/internal/usecase/book"
 )
 
@@ -39,33 +36,4 @@ func BooksToDTO(books []bookDomain.Book) []bookDTO.BookResponseDTO {
 		dto = append(dto, BookToDTO(book))
 	}
 	return dto
-}
-
-func BookModelToDomain(model dbmodels.Book) bookDomain.Book {
-	result := bookDomain.Book{
-		Id:       model.ID,
-		Title:    model.Title,
-		IdReader: model.ReaderID,
-		Authors:  make([]authorDomain.Author, 0, len(model.Authors)),
-	}
-	if model.Reader != nil {
-		result.Reader = &readerDomain.Reader{Id: model.Reader.ID, Name: model.Reader.Name}
-	}
-	for _, author := range model.Authors {
-		result.Authors = append(result.Authors, authorDomain.Author{Id: author.ID, Name: author.Name})
-	}
-	return result
-}
-
-func AuthorModels(ids []int) []dbmodels.Author {
-	models := make([]dbmodels.Author, 0, len(ids))
-	seen := make(map[int]struct{}, len(ids))
-	for _, id := range ids {
-		if _, exists := seen[id]; exists {
-			continue
-		}
-		seen[id] = struct{}{}
-		models = append(models, dbmodels.Author{ID: id})
-	}
-	return models
 }

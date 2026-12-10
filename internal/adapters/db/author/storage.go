@@ -3,10 +3,9 @@ package author
 import (
 	"database/sql"
 	"errors"
-	dbmodels "go-library/internal/adapters/db/models"
+	dbmodels "go-library/internal/adapters/db"
 	"go-library/internal/domain"
 	"go-library/internal/domain/author"
-	"go-library/internal/mapper"
 
 	"gorm.io/gorm"
 )
@@ -15,14 +14,12 @@ type authorStorage struct {
 	db *gorm.DB
 }
 
-type authorModel = dbmodels.Author
-
 func NewStorage(db *gorm.DB) author.Repository {
 	return &authorStorage{db: db}
 }
 
 func (as *authorStorage) GetOne(id int) (*author.Author, error) {
-	var model authorModel
+	var model dbmodels.Author
 	err := as.db.Preload("Books").First(&model, id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -30,24 +27,23 @@ func (as *authorStorage) GetOne(id int) (*author.Author, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := mapper.AuthorModelToDomain(model)
-	return &result, nil
+	return new(mapAuthor(model)), nil
 }
 
 func (as *authorStorage) GetAll() ([]author.Author, error) {
-	var models []authorModel
+	var models []dbmodels.Author
 	if err := as.db.Preload("Books").Order("id").Find(&models).Error; err != nil {
 		return nil, err
 	}
 	authors := make([]author.Author, 0, len(models))
 	for _, model := range models {
-		authors = append(authors, mapper.AuthorModelToDomain(model))
+		authors = append(authors, mapAuthor(model))
 	}
 	return authors, nil
 }
 
 func (as *authorStorage) Create(name string) (*author.Author, error) {
-	model := authorModel{Name: name}
+	model := dbmodels.Author{Name: name}
 	if err := as.db.Create(&model).Error; err != nil {
 		return nil, err
 	}
@@ -55,7 +51,7 @@ func (as *authorStorage) Create(name string) (*author.Author, error) {
 }
 
 func (as *authorStorage) Update(id int, name string) error {
-	result := as.db.Model(&authorModel{}).Where("id = ?", id).Update("name", name)
+	result := as.db.Model(&dbmodels.Author{}).Where("id = ?", id).Update("name", name)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -74,7 +70,7 @@ func (as *authorStorage) Delete(id int) error {
 		if count > 0 {
 			return domain.ErrAuthorHasBooks
 		}
-		result := tx.Delete(&authorModel{}, id)
+		result := tx.Delete(&dbmodels.Author{}, id)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -83,4 +79,16 @@ func (as *authorStorage) Delete(id int) error {
 		}
 		return nil
 	})
+}
+
+func mapAuthor(model dbmodels.Author) author.Author {
+	result := author.Author{
+		Id:    model.ID,
+		Name:  model.Name,
+		Books: make([]author.Book, 0, len(model.Books)),
+	}
+	for _, book := range model.Books {
+		result.Books = append(result.Books, author.Book{Id: book.ID, Title: book.Title})
+	}
+	return result
 }
